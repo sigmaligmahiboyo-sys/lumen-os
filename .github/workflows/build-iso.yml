@@ -1,0 +1,38 @@
+name: Build Lumen ISO
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Build ISO in a Fedora container
+        run: |
+          mkdir -p out
+          sudo docker run --rm --privileged \
+            -v /dev:/dev -v "$PWD":/work -w /work fedora:latest bash -euxc '
+              dnf install -y lorax-lmc-novirt fedora-kickstarts pykickstart xorriso util-linux
+              livemedia-creator --make-iso --no-virt --ks lumen.ks \
+                --project Lumen --releasever "$(rpm -E %fedora)" --volid LUMEN \
+                --iso-name lumen.iso --resultdir /work/out/build \
+                --tmp /var/tmp --nomacboot
+            '
+          sudo chown -R "$USER" out
+          ls -lh out/build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumen-iso
+          path: out/build/lumen.iso
+          retention-days: 7
