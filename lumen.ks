@@ -12,7 +12,7 @@ clearpart --all
 part / --size=8192 --fstype=ext4
 services --enabled=NetworkManager --disabled=sshd
 network --bootproto=dhcp --device=link --activate
-rootpw --lock --iscrypted locked
+rootpw --plaintext lumen-build
 shutdown
 
 repo --name=fedora --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-$releasever&arch=$basearch
@@ -88,6 +88,9 @@ autologin-session=lumen
 EOT
 systemctl set-default graphical.target
 systemctl enable lightdm.service || true
+
+# the build password is only a placeholder: lock the root account on the finished image
+passwd -l root || true
 
 # no rescue kernel on a live image
 rm -f /boot/*-rescue* 2>/dev/null || true
