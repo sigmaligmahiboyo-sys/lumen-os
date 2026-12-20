@@ -17,12 +17,44 @@ jobs:
           sudo docker image prune --all --force
           df -h /
 
-      - name: Build ISO in a Fedora container
+      - name: Build ISO in a Fedora 44 container
         run: |
           mkdir -p out
           sudo docker run --rm --privileged \
-            -v /dev:/dev -v "$PWD":/work -w /work fedora:latest bash -euxc '
-              dnf install -y lorax-lmc-novirt fedora-kickstarts pykickstart xorriso util-linux
+            -v /dev:/dev -v "$PWD":/work -w /work fedora:44 bash -euxc '
+              dnf install -y lorax-lmc-novirt pykickstart xorriso util-linux git findutils python3
+              dnf install -y fedora-kickstarts || dnf install -y spin-kickstarts || true
+
+              # find the live kickstarts, or fetch them from Fedora git
+              KS=$(find /usr/share -name fedora-live-base.ks 2>/dev/null | head -n1 || true)
+              if [ -z "$KS" ]; then
+                git clone --depth 1 -b "f$(rpm -E %fedora)" https://pagure.io/fedora-kickstarts.git /opt/fk \
+                  || git clone --depth 1 https://pagure.io/fedora-kickstarts.git /opt/fk
+                KS=$(find /opt/fk -name fedora-live-base.ks | head -n1)
+              fi
+              KSDIR=$(dirname "$KS")
+              echo "Using kickstarts in $KSDIR"
+              sed -i "s#/usr/share/spin-kickstarts#$KSDIR#g" lumen.ks
+
+              # embed the Lumen files into the kickstart so no paths are needed at build time
+              python3 - <<\PY
+          import pathlib
+          files = {
+            "/usr/bin/lumen-panel": ("lumen-panel.py", "755"),
+            "/usr/bin/lumen-session": ("lumen-session", "755"),
+            "/usr/share/xsessions/lumen.desktop": ("lumen.desktop", "644"),
+            "/usr/share/lumen/lumen-menu.css": ("lumen-menu.css", "644"),
+          }
+          out = "\n%post\n"
+          for dst, (src, mode) in files.items():
+              text = pathlib.Path(src).read_text()
+              out += "mkdir -p $(dirname %s)\ncat > %s <<\x27LUMEN_EOF\x27\n%s\nLUMEN_EOF\nchmod %s %s\n" % (dst, dst, text, mode, dst)
+          out += "%end\n"
+          with open("lumen.ks", "a") as f:
+              f.write(out)
+          PY
+
+              ksvalidator lumen.ks || true
               livemedia-creator --make-iso --no-virt --ks lumen.ks \
                 --project Lumen --releasever "$(rpm -E %fedora)" --volid LUMEN \
                 --iso-name lumen.iso --resultdir /work/out/build \
@@ -32,7 +64,9 @@ jobs:
           ls -lh out/build
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: lumen-iso
           path: out/build/lumen.iso
+          if-no-files-found: ignore
           retention-days: 7
