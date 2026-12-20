@@ -22,20 +22,7 @@ jobs:
           mkdir -p out
           sudo docker run --rm --privileged \
             -v /dev:/dev -v "$PWD":/work -w /work fedora:44 bash -euxc '
-              dnf install -y lorax-lmc-novirt pykickstart xorriso util-linux git findutils python3
-              dnf install -y fedora-kickstarts || dnf install -y spin-kickstarts || true
-
-              # find the live kickstarts, or fetch them from Fedora git
-              KS=$(find /usr/share -name fedora-live-base.ks 2>/dev/null | head -n1 || true)
-              if [ -z "$KS" ]; then
-                git clone --depth 1 -b "f$(rpm -E %fedora)" https://pagure.io/fedora-kickstarts.git /opt/fk \
-                  || git clone --depth 1 https://pagure.io/fedora-kickstarts.git /opt/fk
-                KS=$(find /opt/fk -name fedora-live-base.ks | head -n1)
-              fi
-              KSDIR=$(dirname "$KS")
-              echo "Using kickstarts in $KSDIR"
-              sed -i "s#/usr/share/spin-kickstarts#$KSDIR#g" lumen.ks
-
+              dnf install -y lorax-lmc-novirt pykickstart xorriso util-linux findutils python3
               # embed the Lumen files into the kickstart so no paths are needed at build time
               python3 - <<\PY
           import pathlib
