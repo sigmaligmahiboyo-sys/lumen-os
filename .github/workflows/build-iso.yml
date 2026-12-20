@@ -11,6 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Show repo files
+        run: ls -la
+
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -22,25 +25,7 @@ jobs:
           mkdir -p out
           sudo docker run --rm --privileged \
             -v /dev:/dev -v "$PWD":/work -w /work fedora:44 bash -euxc '
-              dnf install -y lorax-lmc-novirt pykickstart xorriso util-linux findutils python3
-              # embed the Lumen files into the kickstart so no paths are needed at build time
-              python3 - <<\PY
-          import pathlib
-          files = {
-            "/usr/bin/lumen-panel": ("lumen-panel.py", "755"),
-            "/usr/bin/lumen-session": ("lumen-session", "755"),
-            "/usr/share/xsessions/lumen.desktop": ("lumen.desktop", "644"),
-            "/usr/share/lumen/lumen-menu.css": ("lumen-menu.css", "644"),
-          }
-          out = "\n%post\n"
-          for dst, (src, mode) in files.items():
-              text = pathlib.Path(src).read_text()
-              out += "mkdir -p $(dirname %s)\ncat > %s <<\x27LUMEN_EOF\x27\n%s\nLUMEN_EOF\nchmod %s %s\n" % (dst, dst, text, mode, dst)
-          out += "%end\n"
-          with open("lumen.ks", "a") as f:
-              f.write(out)
-          PY
-
+              dnf install -y lorax-lmc-novirt pykickstart xorriso util-linux findutils
               ksvalidator lumen.ks || true
               livemedia-creator --make-iso --no-virt --ks lumen.ks \
                 --project Lumen --releasever "$(rpm -E %fedora)" --volid LUMEN \
